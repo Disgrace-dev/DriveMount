@@ -1,0 +1,25 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1152" height="302" viewBox="0 0 1152 302">
+  <title>Drive Mount • Облако в Проводнике Windows</title>
+  <defs>
+    <linearGradient id="sky" x2="1" y2=".3"><stop stop-color="#101c30"/><stop offset=".62" stop-color="#183955"/><stop offset="1" stop-color="#10545a"/></linearGradient>
+    <linearGradient id="chip" x2="1" y2=".8"><stop stop-color="#43bcb3"/><stop offset="1" stop-color="#236680"/></linearGradient>
+    <pattern id="dots" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#befbee" opacity=".19"/></pattern>
+  </defs>
+  <rect width="1152" height="302" rx="26" fill="url(#sky)"/>
+  <rect x="580" width="550" height="302" fill="url(#dots)"/>
+  <g font-family="Segoe UI,Arial,sans-serif">
+    <text x="60" y="64" font-size="16" font-weight="bold" letter-spacing="3.6" fill="#8ef1d4">WINDOWS  /  x64</text>
+    <text x="55" y="155" font-size="86" font-weight="bold" letter-spacing="-3" fill="white">Drive Mount</text>
+    <text x="60" y="213" fill="#d0e3f1" font-size="30">Облако в Проводнике Windows</text>
+    <path d="M60 252h90" stroke="#78efd2" stroke-width="5" stroke-linecap="round"/>
+  </g>
+  <g transform="translate(890 182)">
+    <g fill="none" stroke="#87dbd4" opacity=".4"><ellipse cy="28" rx="202" ry="78"/><ellipse cy="28" rx="180" ry="64"/></g>
+    <path fill="#102840" stroke="#64cfcb" stroke-width="2" d="M-132 0L0-54 132 0V30L0 86-132 30Z"/>
+    <path fill="url(#chip)" stroke="#94f4e3" stroke-width="2" d="M-132 0L0-54 132 0 0 56Z"/>
+    <path d="M-105 27l33 14" stroke="#80ffdd" stroke-width="7" stroke-linecap="round"/>
+    <path stroke="#baffef" stroke-width="7" stroke-linejoin="round" fill="none" d="M0 9V-49M-23-26L0-49 23-26"/>
+    <path fill="#91efda" stroke="#e0fff8" stroke-width="3" d="M-58-68a27 27 0 1 1 1-54C-46-170 24-164 34-124C86-134 100-68 59-68Z"/>
+    <g fill="#8bffe0"><circle cx="112" cy="-93" r="6"/><circle cx="-123" cy="-58" r="4"/></g>
+  </g>
+</svg>

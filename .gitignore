@@ -1,0 +1,17 @@
+/.tools/
+/target/
+/dist/
+/.sandbox/
+/.cache/
+*.log
+*.conf
+*.conf.*
+.env*
+*.exe
+*.msi
+*.zip
+*.pfx
+*.pem
+*.key
+Thumbs.db
+Desktop.ini
