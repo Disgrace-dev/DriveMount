@@ -10,7 +10,7 @@ $common=@('/nologo','/target:winexe','/platform:x64','/optimize+','/codepage:650
 & "$PSScriptRoot\icon.ps1" "$out\DriveMount.ico"
 $common+="/win32icon:$out\DriveMount.ico"
 if($Smoke){$common+="/define:CHECK_TRAY"}
-& $compiler @common "/out:$out\DrivePanel.exe" "/resource:$PSScriptRoot\Panel.xaml,Panel.xaml" "/r:$wpf\WindowsBase.dll" "/r:$wpf\PresentationCore.dll" "/r:$wpf\PresentationFramework.dll" "/r:$fx\System.Xaml.dll" "$PSScriptRoot\Panel.cs" "$PSScriptRoot\Appearance.cs"
+& $compiler @common "/out:$out\DrivePanel.exe" /r:System.Runtime.Serialization.dll "/resource:$PSScriptRoot\Panel.xaml,Panel.xaml" "/r:$wpf\WindowsBase.dll" "/r:$wpf\PresentationCore.dll" "/r:$wpf\PresentationFramework.dll" "/r:$fx\System.Xaml.dll" "$PSScriptRoot\Panel.cs" "$PSScriptRoot\Appearance.cs"
 if ($LASTEXITCODE) {throw 'Panel build failed'}
 & $compiler @common "/out:$out\DriveMount.exe" "$PSScriptRoot\Tray.cs" "$PSScriptRoot\Appearance.cs"
 if ($LASTEXITCODE) {throw 'Tray build failed'}

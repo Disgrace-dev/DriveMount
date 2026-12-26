@@ -86,7 +86,7 @@ internal sealed class Tray : ApplicationContext {
                     if(!closing&&(ready||ticks>55)){
                         try{verified=File.ReadAllText(demo+@":\hello.txt")=="ok";}catch{}
                         session.Refresh();
-                        verified=verified&&session.MainWindowHandle==IntPtr.Zero&&scope=="root"&&access=="ro";
+                        verified=verified&&new DriveInfo(demo).VolumeLabel=="Фото и видео"&&session.MainWindowHandle==IntPtr.Zero&&scope=="root"&&access=="ro";
                         ShowLog();logWindow.Close();
                     }
                     if(ticks<70)return;

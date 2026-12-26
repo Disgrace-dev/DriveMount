@@ -1,5 +1,6 @@
 mod login;
 mod plan;
+mod pool;
 mod speed;
 #[cfg(windows)]
 mod windows;
@@ -12,11 +13,15 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
-const BANNER: &str = "Drive Mount 0.5  /  Windows\nWinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos\nhttps://github.com/winfsp/winfsp  •  rclone https://rclone.org";
+const BANNER: &str = "Drive Mount 1.0.0  /  Windows\nWinFsp - Windows File System Proxy, Copyright (C) Bill Zissimopoulos\nhttps://github.com/winfsp/winfsp  •  rclone https://rclone.org";
 const HELP: &str = r#"drive-mount doctor
 drive-mount setup
-drive-mount add NAME yandex|drive|dropbox
+drive-mount add NAME yandex|drive|dropbox|onedrive|box|pcloud
 drive-mount list
+drive-mount catalog
+drive-mount pool NAME MEMBER1 MEMBER2 [MEMBER3...] --confirm
+drive-mount space NAME
+drive-mount forget NAME --confirm
 drive-mount check NAME [--root]
 drive-mount speed NAME
 drive-mount init NAME
@@ -161,6 +166,89 @@ fn menu() -> Result<()> {
         }
     }
 }
+fn forget(name: &str) -> Result<()> {
+    remote(name)?;
+    let root = home()?;
+    let _session = lock(&root)?;
+    let list = engine()?
+        .args(["listremotes", "--ask-password=false"])
+        .output()
+        .map_err(|e| e.to_string())?;
+    if !list.status.success()
+        || !String::from_utf8_lossy(&list.stdout)
+            .lines()
+            .any(|line| line.strip_suffix(':') == Some(name))
+    {
+        return Err("Подключение не найдено. Обнови список.".into());
+    }
+    if let Some(group) = pool::catalog()?
+        .iter()
+        .find(|e| e.members.iter().any(|m| m.eq_ignore_ascii_case(name)))
+    {
+        return Err(format!(
+            "Сначала удали объединение «{}». Файлы в облаках сохранятся.",
+            group.name
+        ));
+    }
+    // Preserve unsent writes and prevent a reused remote name from picking up old data.
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    let archive = root.join("Detached").join(format!("{name}-{stamp}"));
+    let mut moved = Vec::new();
+    let remove = || -> Result<()> {
+        run(engine()?.args(["config", "delete", name, "--ask-password=false"]))
+    };
+    let result = (|| -> Result<()> {
+        for prefix in ["whole", "remote"] {
+            let dir = format!("{prefix}-{name}");
+            let src = root.join("Cache").join(&dir);
+            if src.try_exists().map_err(|e| e.to_string())? {
+                fs::create_dir_all(&archive).map_err(|e| e.to_string())?;
+                let dest = archive.join(dir);
+                fs::rename(&src, &dest).map_err(|_| "Кэш занят. Закрой диск и повтори попытку.")?;
+                moved.push((src, dest));
+            }
+        }
+        remove()
+    })();
+    if let Err(e) = result {
+        for (src, dest) in moved.iter().rev() {
+            fs::rename(dest, src).map_err(|_| {
+                format!(
+                    "Не удалось вернуть кэш из {}. Проверь данные перед подключением.",
+                    archive.display()
+                )
+            })?;
+        }
+        return Err(e);
+    }
+    let pref = root.join("panel.txt");
+    let mut cleanup = vec![
+        root.join(format!("google-{name}.conf")),
+        root.join(format!("label-{name}.txt")),
+    ];
+    if fs::read_to_string(&pref)
+        .ok()
+        .is_some_and(|s| s.lines().next() == Some(name))
+    {
+        cleanup.push(pref);
+    }
+    for path in cleanup {
+        if let Err(e) = fs::remove_file(&path)
+            && e.kind() != std::io::ErrorKind::NotFound
+        {
+            return Err(format!(
+                "Подключение удалено. Проверь оставшийся файл настроек {}.",
+                path.display()
+            ));
+        }
+    }
+    println!("Подключение удалено с компьютера. Файлы в облаке сохранены.");
+    Ok(())
+}
+
 fn dispatch(args: &[String]) -> Result<()> {
     let verb = args.first().map(String::as_str).unwrap_or("help");
     match verb {
@@ -181,11 +269,54 @@ fn dispatch(args: &[String]) -> Result<()> {
             println!("rclone: {}", binary()?.display());
             return run(engine()?.arg("version"));
         }
+        "catalog" if args.len() == 1 => {
+            for e in pool::catalog()? {
+                println!("ITEM {} {} {}", e.name, e.kind, e.members.join(","));
+            }
+            return Ok(());
+        }
+        "pool" if args.len() >= 5 && args.last().is_some_and(|s| s == "--confirm") => {
+            return pool::create(&args[1], &args[2..args.len() - 1]);
+        }
         "list" if args.len() == 1 => return run(engine()?.arg("listremotes")),
+        "forget" if args.len() == 3 && args[2] == "--confirm" => return forget(&args[1]),
+        "space" if args.len() == 2 => {
+            let source = plan::scope(&args[1], true)?;
+            let _session = lock(&home()?)?;
+            let result = login::for_remote(&args[1])?
+                .args([
+                    "about",
+                    &source,
+                    "--json",
+                    "--retries",
+                    "1",
+                    "--low-level-retries",
+                    "1",
+                    "--contimeout",
+                    "6s",
+                    "--timeout",
+                    "10s",
+                    "--ask-password=false",
+                ])
+                .output()
+                .map_err(|e| e.to_string())?;
+            if !result.status.success() {
+                return Err("Нет данных о квоте. Проверь вход в облако. Некоторые сервисы не сообщают объём.".into());
+            }
+            println!("{}", String::from_utf8_lossy(&result.stdout));
+            return Ok(());
+        }
+        "select-drive" if args.len() == 2 || args.len() == 3 => {
+            let _session = lock(&home()?)?;
+            return login::select_drive(&args[1], args.get(2).map(String::as_str));
+        }
         "add" if args.len() == 3 => {
             let name = &args[1];
             remote(name)?;
-            if !matches!(args[2].as_str(), "yandex" | "drive" | "dropbox") {
+            if !matches!(
+                args[2].as_str(),
+                "yandex" | "drive" | "dropbox" | "onedrive" | "box" | "pcloud"
+            ) {
                 return Err("Неизвестный сервис".into());
             }
             let _session = lock(&home()?)?;
@@ -218,7 +349,7 @@ fn dispatch(args: &[String]) -> Result<()> {
         "check" if args.len() == 2 || (args.len() == 3 && args[2] == "--root") => {
             let source = plan::scope(&args[1], args.len() == 3)?;
             let _session = lock(&home()?)?;
-            let mut cmd = engine()?;
+            let mut cmd = login::for_remote(&args[1])?;
             cmd.args([
                 "lsf",
                 &source,
@@ -243,7 +374,7 @@ fn dispatch(args: &[String]) -> Result<()> {
         "init" if args.len() == 2 => {
             let source = remote(&args[1])?;
             let _session = lock(&home()?)?;
-            return run(engine()?.args(["mkdir", &source]));
+            return run(login::for_remote(&args[1])?.args(["mkdir", &source]));
         }
         "mount" | "plan" | "demo" => {}
         _ => return Err(HELP.into()),
@@ -280,7 +411,18 @@ fn dispatch(args: &[String]) -> Result<()> {
         format!("remote-{}", args[1])
     });
     let cache = cache.join(if read_only { "ro" } else { "rw" });
-    let flags = options(profile, &cache, read_only);
+    let mut flags = options(profile, &cache, read_only);
+    if !demo && let Ok(label) = fs::read_to_string(root.join(format!("label-{}.txt", args[1]))) {
+        let label = label.trim();
+        if !label.is_empty()
+            && label.encode_utf16().count() <= 32
+            && !label
+                .chars()
+                .any(|c| c.is_control() || r#"\/:*?"<>|"#.contains(c))
+        {
+            flags[1] = label.into();
+        }
+    }
     println!(
         "{} → {drive}:  /  {profile:?}  /  {}",
         source.to_string_lossy(),
@@ -308,7 +450,11 @@ fn dispatch(args: &[String]) -> Result<()> {
     if demo {
         fs::create_dir_all(&source).map_err(|e| e.to_string())?;
     }
-    let mut cmd = engine()?;
+    let mut cmd = if demo {
+        engine()?
+    } else {
+        login::for_remote(&args[1])?
+    };
     cmd.arg("mount")
         .arg(&source)
         .arg(format!("{drive}:"))

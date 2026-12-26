@@ -1,4 +1,4 @@
-use crate::{Result, engine, home, lock, remote, run};
+use crate::{Result, home, lock, login, remote, run};
 use std::io::{Read, Write};
 use std::process::Stdio;
 use std::time::{Duration, Instant};
@@ -37,7 +37,7 @@ pub fn measure(name: &str) -> Result<()> {
         "--stats",
         "0",
     ];
-    let mut up = engine()?;
+    let mut up = login::for_remote(name)?;
     up.args(["rcat", &dest, "--size", &SIZE.to_string(), "--immutable"])
         .args(opts)
         .stdin(Stdio::piped());
@@ -52,7 +52,7 @@ pub fn measure(name: &str) -> Result<()> {
     }
     let upload = rate(start.elapsed());
     let start = Instant::now();
-    let mut down = engine()?
+    let mut down = login::for_remote(name)?
         .args(["cat", &dest, "--count", &(SIZE + 1).to_string()])
         .args(opts)
         .stdout(Stdio::piped())
@@ -68,8 +68,10 @@ pub fn measure(name: &str) -> Result<()> {
     }
     let download = rate(start.elapsed());
     println!("Отдача {upload:.2} МиБ/с  ·  Чтение {download:.2} МиБ/с");
-    run(engine()?.args(["deletefile", &dest]).args(opts))
-        .map_err(|_| format!("Удали тестовый файл вручную: {dest}"))
+    run(login::for_remote(name)?
+        .args(["deletefile", &dest])
+        .args(opts))
+    .map_err(|_| format!("Удали тестовый файл вручную: {dest}"))
 }
 
 #[test]

@@ -15,3 +15,5 @@
 *.key
 Thumbs.db
 Desktop.ini
+client_secret*.json
+credentials.json
